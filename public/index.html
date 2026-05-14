@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SharedWorker POST Example</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        input[type="text"] { width: 300px; padding: 8px; margin-right: 10px; }
+        button { padding: 8px 15px; cursor: pointer; }
+        #output { margin-top: 20px; border: 1px solid #ccc; padding: 10px; min-height: 50px; background-color: #f9f9f9; }
+        .status { margin-top: 10px; color: gray; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <h1>SharedWorker POST Request</h1>
+    <p>输入字符串并点击“发送”，SharedWorker 会将数据 POST 到后端进行编码。</p>
+    <p>
+        <strong>如何查看网络请求：</strong>
+        <ol>
+            <li>打开浏览器开发者工具 (F12)。</li>
+            <li>进入 "Application" (应用) 面板。</li>
+            <li>在左侧找到 "Shared Workers"。</li>
+            <li>点击你的 `sharedWorker.js` 实例旁边的 "inspect" 链接。</li>
+            <li>在新弹出的开发者工具窗口中，进入 "Network" (网络) 面板，你将看到 POST 请求。</li>
+        </ol>
+    </p>
+
+    <input type="text" id="messageInput" placeholder="输入要编码的字符串...">
+    <button id="sendButton">发送到后端 (通过 SharedWorker)</button>
+
+    <div class="status" id="workerStatus">SharedWorker Status: Initializing...</div>
+    <div id="output">
+        <p>后端响应将显示在这里。</p>
+    </div>
+
+    <script>
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendButton');
+        const outputDiv = document.getElementById('output');
+        const workerStatusDiv = document.getElementById('workerStatus');
+
+        // 创建 SharedWorker 实例
+        // 注意：这里的 URL 是相对于你的 HTML 文件来说的
+        const mySharedWorker = new SharedWorker('sharedWorker.js');
+
+        // 当 SharedWorker 准备好时，发送 INIT 消息
+        mySharedWorker.port.onmessage = (event) => {
+            const { type, data, message, error } = event.data;
+            console.log('[Main Page] Received message from SharedWorker:', event.data);
+
+            switch (type) {
+                case 'INIT_SUCCESS':
+                    workerStatusDiv.textContent = `SharedWorker Status: ${message}`;
+                    break;
+                case 'POST_RESPONSE':
+                    outputDiv.innerHTML = `<p><strong>后端响应:</strong></p><pre>${JSON.stringify(data, null, 2)}</pre>`;
+                    break;
+                case 'POST_ERROR':
+                    outputDiv.innerHTML = `<p style="color: red;"><strong>请求错误:</strong></p><pre>${error}</pre>`;
+                    break;
+                case 'WORKER_STATUS':
+                    workerStatusDiv.textContent = `SharedWorker Status: ${data.message}`;
+                    break;
+                default:
+                    console.log('[Main Page] Unknown message type from SharedWorker:', type);
+            }
+        };
+
+        // 告知 SharedWorker 初始化 (可选，这里是模拟初始化连接，但对于POST直接发送即可)
+        // 实际上，只要创建了 SharedWorker 实例，它就会运行。这里可以用于传递配置。
+        mySharedWorker.port.postMessage({
+            type: 'INIT',
+            config: {
+                backendUrl: '/encode' // 告知 SharedWorker 后端 POST 请求的 URL
+            }
+        });
+
+        sendButton.addEventListener('click', () => {
+            const message = messageInput.value.trim();
+            if (message) {
+                workerStatusDiv.textContent = 'SharedWorker Status: Sending POST request...';
+                // 通过 SharedWorker 的 port 发送 POST 请求的数据
+                mySharedWorker.port.postMessage({
+                    type: 'POST_DATA',
+                    data: { message: message }
+                });
+            } else {
+                alert('请输入一个字符串！');
+            }
+        });
+
+        // 启动端口通信
+        mySharedWorker.port.start();
+        console.log('[Main Page] SharedWorker port started.');
+    </script>
+</body>
+</html>
